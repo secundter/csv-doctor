@@ -1,16 +1,17 @@
 ///| Logical rows and columns start at 1. Offsets start at byte zero.
+#derive(Eq, Debug)
 pub(all) enum Finding {
   WrongWidth(Int, Int, Int, Int) // row, offset, expected, actual
   EmptyField(Int, Int, Int) // row, column, offset
   DuplicateRow(Int, Int, Int) // row, offset, first row
-} derive(Eq, Show)
+}
 
 ///| None means invalid quoting or delimiter. Width is inferred from the
 ///| first logical record. Duplicate comparison ignores only line endings.
 pub fn audit(input : Bytes, delimiter : Byte) -> Array[Finding]? {
   guard separators(input, delimiter) is Some(points) else { return None }
   let issues : Array[Finding] = []
-  let seen : Map[Bytes, Int] = {}
+  let seen : Map[Bytes, Int] = Map([])
   let mut expected = 0
   let mut row = 1
   let mut col = 1
