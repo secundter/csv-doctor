@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install official MoonBit toolchain
@@ -18,3 +18,5 @@ jobs:
       - run: moon check
       - run: moon build
       - run: moon test
+      - name: Verify the documented standalone example
+        run: moon test demo.mbt
