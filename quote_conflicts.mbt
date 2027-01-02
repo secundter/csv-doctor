@@ -101,3 +101,46 @@ test "10000 orders with decimal commas restore exactly" {
   guard undo_plan(src, plan) is Some(back) else { fail("undo") }
   assert_eq(apply_all(out, back), Some(src))
 }
+
+///| Full-input guard for reviewing a conversion before applying it.
+/// Keeps both byte streams in memory. The count includes separator edits.
+pub struct ConversionPreview {
+  priv original : Bytes
+  converted : Bytes
+  edit_count : Int
+}
+
+///| Example: preview_conversion(b"1;12,50", b';', b',') previews b"1,\"12,50\"".
+pub fn preview_conversion(input : Bytes, old : Byte, target : Byte) -> ConversionPreview? {
+  guard plan_quoted_delimiter(input, old, target) is Some(edits) else { return None }
+  guard apply_all(input, edits) is Some(converted) else { return None }
+  Some({original: input, converted, edit_count: edits.length()})
+}
+
+///| Reject changes even in fields outside the patch targets.
+pub fn ConversionPreview::apply(self : ConversionPreview, current : Bytes) -> Bytes? {
+  if current == self.original { Some(self.converted) } else { None }
+}
+
+///| Never overwrite changes made after the conversion.
+pub fn ConversionPreview::undo(self : ConversionPreview, current : Bytes) -> Bytes? {
+  if current == self.converted { Some(self.original) } else { None }
+}
+
+test "preview rejects stale order ids before conversion and rollback" {
+  let src = b"id;price\r\n001;12,50\r\n"
+  guard preview_conversion(src, b';', b',') is Some(view) else { fail("preview") }
+  assert_eq(view.edit_count, 3)
+  assert_eq(view.converted, b"id,price\r\n001,\"12,50\"\r\n")
+  assert_eq(view.apply(b"id;price\r\n002;12,50\r\n"), None)
+  assert_eq(view.apply(src), Some(view.converted))
+  assert_eq(view.undo(b"id,price\r\n002,\"12,50\"\r\n"), None)
+  assert_eq(view.undo(view.converted), Some(src))
+}
+
+test "preview refuses broken quotes and preserves empty inputs" {
+  assert_eq(preview_conversion(b"1;\"oops", b';', b',') is None, true)
+  guard preview_conversion(b"", b';', b',') is Some(view) else { fail("empty") }
+  assert_eq(view.edit_count, 0)
+  assert_eq(view.undo(b""), Some(b""))
+}
